@@ -1,0 +1,24 @@
+# Python environments
+.venv/
+__pycache__/
+*.py[cod]
+
+# Testing and tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets
+.env
+
+# Generated datasets
+data/generated/
+
+# Ignore old benchmark outputs
+experiments/results/benchmark_results*.csv
+
+# Preserve final benchmark results
+# (partition sweeps and summary CSVs)
+
+# Python temporary files
+*.log
