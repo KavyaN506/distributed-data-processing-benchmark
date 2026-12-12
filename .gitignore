@@ -22,3 +22,6 @@ experiments/results/benchmark_results*.csv
 
 # Python temporary files
 *.log
+
+# Generated Python package metadata
+*.egg-info/
