@@ -25,3 +25,7 @@ experiments/results/benchmark_results*.csv
 
 # Generated Python package metadata
 *.egg-info/
+
+# Additional local environments and experiment logs
+venv/
+experiments/logs/
