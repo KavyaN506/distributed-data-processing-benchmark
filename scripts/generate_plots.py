@@ -1,229 +1,275 @@
 
 from pathlib import Path
 
-import pandas as pd
 import matplotlib.pyplot as plt
+import pandas as pd
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RESULTS_DIR = PROJECT_ROOT / "experiments" / "results"
 PLOTS_DIR = PROJECT_ROOT / "experiments" / "plots"
 
-PLOTS_DIR.mkdir(parents=True, exist_ok=True)
+ENGINE_FILE = RESULTS_DIR / "consolidated_engine_summary.csv"
+COMPARISON_FILE = RESULTS_DIR / "consolidated_paired_comparison.csv"
+
+DATASET_ORDER = [100_000, 500_000, 1_000_000]
+PARTITION_ORDER = ["4MB", "8MB", "16MB", "32MB"]
 
 
-def load_results(filename):
-    path = RESULTS_DIR / filename
+def load_data():
+    """Load and validate the consolidated benchmark results."""
 
-    if not path.exists():
-        raise FileNotFoundError(f"Missing benchmark results: {path}")
+    if not ENGINE_FILE.exists():
+        raise FileNotFoundError(f"Missing file: {ENGINE_FILE}")
 
-    return pd.read_csv(path, keep_default_na=False)
+    if not COMPARISON_FILE.exists():
+        raise FileNotFoundError(f"Missing file: {COMPARISON_FILE}")
 
+    engine = pd.read_csv(ENGINE_FILE)
+    comparison = pd.read_csv(COMPARISON_FILE)
 
-def summarize(data, group_columns):
-    return (
-        data.groupby(group_columns)
-        .agg(
-            mean_pipeline_time=("pipeline_time_seconds", "mean"),
-            std_pipeline_time=("pipeline_time_seconds", "std"),
-            mean_process_wall_time=("process_wall_time_seconds", "mean"),
-            mean_peak_rss_mb=("peak_rss_mb", "mean"),
-            std_peak_rss_mb=("peak_rss_mb", "std"),
-            mean_processed_events=("processed_events", "mean"),
+    required_engine_columns = {
+        "dataset_rows",
+        "engine",
+        "partition_size",
+        "mean_pipeline_time",
+        "std_pipeline_time",
+        "mean_peak_rss_mb",
+        "mean_throughput_events_per_second",
+    }
+
+    required_comparison_columns = {
+        "dataset_rows",
+        "partition_size",
+        "paired_trials",
+        "median_slowdown_ratio",
+    }
+
+    missing_engine = required_engine_columns - set(engine.columns)
+    missing_comparison = required_comparison_columns - set(comparison.columns)
+
+    if missing_engine:
+        raise ValueError(f"Missing engine columns: {sorted(missing_engine)}")
+
+    if missing_comparison:
+        raise ValueError(
+            f"Missing comparison columns: {sorted(missing_comparison)}"
         )
-        .reset_index()
-    )
+
+    if sorted(engine["dataset_rows"].unique()) != DATASET_ORDER:
+        raise ValueError("Unexpected dataset sizes in engine summary.")
+
+    if sorted(comparison["dataset_rows"].unique()) != DATASET_ORDER:
+        raise ValueError("Unexpected dataset sizes in paired comparison.")
+
+    if not (comparison["paired_trials"] == 7).all():
+        raise ValueError("Expected seven paired trials per configuration.")
+
+    if engine[
+        ["mean_pipeline_time", "mean_peak_rss_mb",
+         "mean_throughput_events_per_second"]
+    ].isna().any().any():
+        raise ValueError("Missing numerical values in engine summary.")
+
+    return engine, comparison
 
 
-def plot_scaling_time(summary):
-    plt.figure(figsize=(9, 6))
+def engine_label(row):
+    """Create a readable legend label."""
 
-    for engine in ["pandas", "dask"]:
-        subset = summary[summary["engine"] == engine].sort_values("dataset_rows")
+    if row["engine"] == "pandas":
+        return "Pandas"
 
-        label = "Pandas" if engine == "pandas" else "Dask (16 MB)"
+    return f"Dask ({row['partition_size']})"
+
+
+def save_plot(filename):
+    """Save a figure using consistent publication-quality settings."""
+
+    output = PLOTS_DIR / filename
+
+    plt.tight_layout()
+    plt.savefig(output, dpi=300, bbox_inches="tight")
+    plt.close()
+
+    print(f"Saved: {output.relative_to(PROJECT_ROOT)}")
+
+
+def plot_execution_time(engine):
+    """Compare mean pipeline execution time across dataset sizes."""
+
+    plt.figure(figsize=(10, 6))
+
+    configurations = engine[
+        ["engine", "partition_size"]
+    ].drop_duplicates()
+
+    for _, config in configurations.iterrows():
+        if config["engine"] == "pandas":
+            subset = engine[engine["engine"] == "pandas"].copy()
+            label = "Pandas"
+        else:
+            subset = engine[
+                (engine["engine"] == "dask")
+                & (engine["partition_size"] == config["partition_size"])
+            ].copy()
+            label = f"Dask ({config['partition_size']})"
+
+        subset = subset.sort_values("dataset_rows")
 
         plt.errorbar(
             subset["dataset_rows"],
             subset["mean_pipeline_time"],
             yerr=subset["std_pipeline_time"],
             marker="o",
-            capsize=5,
-            linewidth=2,
+            capsize=4,
+            linewidth=1.8,
             label=label,
         )
 
-    plt.xlabel("Dataset rows")
+    plt.xlabel("Input dataset size (rows)")
     plt.ylabel("Mean pipeline execution time (seconds)")
     plt.title("Pandas vs Dask: Execution Time Scaling")
-    plt.legend()
+    plt.xticks(DATASET_ORDER, ["100K", "500K", "1M"])
+    plt.legend(title="Configuration")
     plt.grid(True, alpha=0.3)
-    plt.tight_layout()
-    plt.savefig(PLOTS_DIR / "execution_time_scaling.png", dpi=300)
-    plt.close()
+
+    save_plot("execution_time_scaling.png")
 
 
-def plot_scaling_memory(summary):
-    plt.figure(figsize=(9, 6))
+def plot_throughput(engine):
+    """Compare mean processing throughput across dataset sizes."""
 
-    for engine in ["pandas", "dask"]:
-        subset = summary[summary["engine"] == engine].sort_values("dataset_rows")
+    plt.figure(figsize=(10, 6))
 
-        label = "Pandas" if engine == "pandas" else "Dask (16 MB)"
+    for _, config in engine[
+        ["engine", "partition_size"]
+    ].drop_duplicates().iterrows():
+
+        if config["engine"] == "pandas":
+            subset = engine[engine["engine"] == "pandas"].copy()
+            label = "Pandas"
+        else:
+            subset = engine[
+                (engine["engine"] == "dask")
+                & (engine["partition_size"] == config["partition_size"])
+            ].copy()
+            label = f"Dask ({config['partition_size']})"
+
+        subset = subset.sort_values("dataset_rows")
+
+        plt.plot(
+            subset["dataset_rows"],
+            subset["mean_throughput_events_per_second"] / 1_000_000,
+            marker="o",
+            linewidth=1.8,
+            label=label,
+        )
+
+    plt.xlabel("Input dataset size (rows)")
+    plt.ylabel("Mean throughput (million events/second)")
+    plt.title("Pandas vs Dask: Processing Throughput")
+    plt.xticks(DATASET_ORDER, ["100K", "500K", "1M"])
+    plt.legend(title="Configuration")
+    plt.grid(True, alpha=0.3)
+
+    save_plot("throughput_scaling.png")
+
+
+def plot_memory(engine):
+    """Compare mean sampled peak RSS across dataset sizes."""
+
+    plt.figure(figsize=(10, 6))
+
+    for _, config in engine[
+        ["engine", "partition_size"]
+    ].drop_duplicates().iterrows():
+
+        if config["engine"] == "pandas":
+            subset = engine[engine["engine"] == "pandas"].copy()
+            label = "Pandas"
+        else:
+            subset = engine[
+                (engine["engine"] == "dask")
+                & (engine["partition_size"] == config["partition_size"])
+            ].copy()
+            label = f"Dask ({config['partition_size']})"
+
+        subset = subset.sort_values("dataset_rows")
 
         plt.plot(
             subset["dataset_rows"],
             subset["mean_peak_rss_mb"],
             marker="o",
-            linewidth=2,
+            linewidth=1.8,
             label=label,
         )
 
-    plt.xlabel("Dataset rows")
+    plt.xlabel("Input dataset size (rows)")
     plt.ylabel("Mean sampled peak RSS (MB)")
-    plt.title("Pandas vs Dask: Memory Consumption")
-    plt.legend()
+    plt.title("Pandas vs Dask: Memory Usage")
+    plt.xticks(DATASET_ORDER, ["100K", "500K", "1M"])
+    plt.legend(title="Configuration")
     plt.grid(True, alpha=0.3)
-    plt.tight_layout()
-    plt.savefig(PLOTS_DIR / "memory_scaling.png", dpi=300)
-    plt.close()
+
+    save_plot("memory_scaling.png")
 
 
-def plot_partition_time(partition_summary, pandas_time):
-    dask_data = partition_summary[
-        partition_summary["engine"] == "dask"
-    ].copy()
+def plot_partition_sensitivity(comparison):
+    """Plot paired median Dask/Pandas slowdown ratios."""
 
-    dask_data["partition_size"] = pd.Categorical(
-        dask_data["partition_size"],
-        categories=["4MB", "8MB", "16MB", "32MB"],
-        ordered=True,
-    )
+    plt.figure(figsize=(10, 6))
 
-    dask_data = dask_data.sort_values("partition_size")
+    for partition in PARTITION_ORDER:
+        subset = comparison[
+            comparison["partition_size"] == partition
+        ].sort_values("dataset_rows")
 
-    plt.figure(figsize=(9, 6))
+        if len(subset) != len(DATASET_ORDER):
+            raise ValueError(
+                f"Incomplete dataset results for partition {partition}."
+            )
 
-    plt.bar(
-        dask_data["partition_size"].astype(str),
-        dask_data["mean_pipeline_time"],
-        yerr=dask_data["std_pipeline_time"],
-        capsize=5,
-    )
+        plt.plot(
+            subset["dataset_rows"],
+            subset["median_slowdown_ratio"],
+            marker="o",
+            linewidth=1.8,
+            label=partition,
+        )
 
     plt.axhline(
-        pandas_time,
+        1.0,
         linestyle="--",
-        linewidth=2,
-        label=f"Pandas reference ({pandas_time:.3f} s)",
+        linewidth=1.5,
+        label="Equal execution time (1.0×)",
     )
 
-    plt.xlabel("Dask partition size")
-    plt.ylabel("Mean pipeline execution time (seconds)")
-    plt.title("Dask Performance Across Partition Sizes")
-    plt.legend()
-    plt.grid(axis="y", alpha=0.3)
-    plt.tight_layout()
-    plt.savefig(PLOTS_DIR / "partition_size_performance.png", dpi=300)
-    plt.close()
+    plt.xlabel("Input dataset size (rows)")
+    plt.ylabel("Median paired Dask / Pandas time ratio")
+    plt.title("Dask Partition Sensitivity Across Dataset Sizes")
+    plt.xticks(DATASET_ORDER, ["100K", "500K", "1M"])
+    plt.legend(title="Dask partition size")
+    plt.grid(True, alpha=0.3)
 
-
-def plot_partition_memory(partition_summary):
-    dask_data = partition_summary[
-        partition_summary["engine"] == "dask"
-    ].copy()
-
-    dask_data["partition_size"] = pd.Categorical(
-        dask_data["partition_size"],
-        categories=["4MB", "8MB", "16MB", "32MB"],
-        ordered=True,
-    )
-
-    dask_data = dask_data.sort_values("partition_size")
-
-    plt.figure(figsize=(9, 6))
-
-    plt.bar(
-        dask_data["partition_size"].astype(str),
-        dask_data["mean_peak_rss_mb"],
-        yerr=dask_data["std_peak_rss_mb"],
-        capsize=5,
-    )
-
-    plt.xlabel("Dask partition size")
-    plt.ylabel("Mean sampled peak RSS (MB)")
-    plt.title("Memory Consumption Across Dask Partition Sizes")
-    plt.grid(axis="y", alpha=0.3)
-    plt.tight_layout()
-    plt.savefig(PLOTS_DIR / "partition_size_memory.png", dpi=300)
-    plt.close()
+    save_plot("paired_partition_sensitivity.png")
 
 
 def main():
-    datasets = {
-        100_000: load_results("partition_sweep_100000.csv"),
-        500_000: load_results("partition_sweep_500000.csv"),
-        1_000_000: load_results("partition_sweep_1000000.csv"),
-    }
+    PLOTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    scaling_frames = []
+    engine, comparison = load_data()
 
-    for row_count, frame in datasets.items():
-        selected = frame[
-            (frame["partition_size"] == "16MB")
-            | (frame["engine"] == "pandas")
-        ].copy()
+    print("Loaded validated consolidated results.")
+    print(f"Engine configurations: {len(engine)}")
+    print(f"Paired comparisons: {len(comparison)}")
 
-        selected["dataset_rows"] = row_count
-        scaling_frames.append(selected)
+    plot_execution_time(engine)
+    plot_throughput(engine)
+    plot_memory(engine)
+    plot_partition_sensitivity(comparison)
 
-    scaling_data = pd.concat(scaling_frames, ignore_index=True)
-
-    scaling_summary = summarize(
-        scaling_data,
-        ["dataset_rows", "engine"],
-    )
-
-    partition_summary = summarize(
-        datasets[1_000_000],
-        ["engine", "partition_size"],
-    )
-
-    pandas_reference = partition_summary[
-        partition_summary["engine"] == "pandas"
-    ]["mean_pipeline_time"].iloc[0]
-
-    plot_scaling_time(scaling_summary)
-    plot_scaling_memory(scaling_summary)
-    plot_partition_time(partition_summary, pandas_reference)
-    plot_partition_memory(partition_summary)
-
-    scaling_summary.to_csv(
-        RESULTS_DIR / "scaling_summary.csv",
-        index=False,
-    )
-
-    partition_summary.to_csv(
-        RESULTS_DIR / "partition_summary.csv",
-        index=False,
-    )
-
-    print("\nVISUALISATIONS GENERATED SUCCESSFULLY")
-
-    for path in sorted(PLOTS_DIR.glob("*.png")):
-        print(f"  {path.relative_to(PROJECT_ROOT)}")
-
-    print("\nSUMMARY FILES")
-
-    print("  experiments/results/scaling_summary.csv")
-    print("  experiments/results/partition_summary.csv")
-
-    print("\nSCALING SUMMARY")
-    print(scaling_summary.to_string(index=False))
-
-    print("\nPARTITION SUMMARY")
-    print(partition_summary.to_string(index=False))
+    print("\nAll four validated benchmark plots generated successfully.")
 
 
 if __name__ == "__main__":
