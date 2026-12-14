@@ -1,181 +1,172 @@
+<div align="center">
+
 # Distributed Data Processing Benchmark
 
-<p align="center">
-  <strong>A reproducible performance study of Pandas and Dask on synthetic scientific event data.</strong>
-  <br/>
-  Measuring execution time, throughput, memory consumption, and partition-size sensitivity across increasing dataset sizes.
+### A Reproducible Performance Study of Pandas and Dask
+
+<p>
+  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/Pandas-Data%20Processing-150458?logo=pandas&logoColor=white" alt="Pandas">
+  <img src="https://img.shields.io/badge/Dask-Parallel%20Computing-FDA061?logo=dask&logoColor=white" alt="Dask">
+  <img src="https://img.shields.io/badge/Tests-26%20passed-success" alt="26 tests passed">
+  <img src="https://img.shields.io/badge/Trials-7%20per%20configuration-blue" alt="7 trials">
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+"/>
-  <img src="https://img.shields.io/badge/Pandas-Data%20Processing-150458?logo=pandas&logoColor=white" alt="Pandas"/>
-  <img src="https://img.shields.io/badge/Dask-Parallel%20Computing-FDA061?logo=dask&logoColor=white" alt="Dask"/>
-  <img src="https://img.shields.io/badge/Tests-26%20passed-success" alt="26 tests passed"/>
-  <img src="https://img.shields.io/badge/Experiments-7%20trials%20per%20configuration-blueviolet" alt="7 trials"/>
-</p>
+**A controlled, reproducible comparison of data-processing performance on synthetic scientific event datasets.**
 
-<p align="center">
-  <a href="#-key-findings">Key Findings</a> •
-  <a href="#-visual-results">Visual Results</a> •
-  <a href="#-methodology">Methodology</a> •
-  <a href="#-reproduce-the-experiments">Reproduce</a>
-</p>
+[Overview](#overview) ·
+[Results](#benchmark-results) ·
+[Methodology](#experimental-methodology) ·
+[Visualizations](#visualizations) ·
+[Reproduction](#reproducing-the-experiments)
+
+</div>
 
 ---
 
 ## Overview
 
-How does a partition-based data-processing framework perform against a conventional in-memory DataFrame library when both execute the same scientific data-processing workload?
+This project investigates the performance characteristics of **Pandas** and **Dask DataFrame** when processing synthetic scientific event data.
 
-This project investigates that question through a controlled benchmark of **Pandas** and **Dask DataFrame**.
+It evaluates how dataset size and Dask partition size influence execution time, throughput, and memory consumption under a consistent single-machine experimental setup.
 
-Using reproducibly generated synthetic event datasets, both engines perform equivalent event-selection and detector-region aggregation operations. Their performance is evaluated across three dataset sizes and four Dask partition configurations.
+Both engines perform equivalent event-selection and detector-region aggregation operations. Measurements are collected through repeated subprocess executions and compared using paired trial measurements.
 
-Rather than assuming that parallel processing is always faster, this study examines the overheads, trade-offs, and workload characteristics that influence observed performance.
+### Project objectives
+
+- Compare Pandas and Dask on an equivalent scientific data-processing workload.
+- Evaluate performance across 100K, 500K, and 1M input events.
+- Investigate the influence of Dask partition sizes on execution time and memory.
+- Measure pipeline execution time, subprocess wall time, throughput, and sampled peak RSS.
+- Produce reproducible experiment outputs, summary statistics, and performance visualizations.
 
 ### Benchmark at a glance
 
-| Dimension | Configuration |
+| Property | Configuration |
 |---|---|
 | Processing engines | Pandas and Dask DataFrame |
-| Dataset sizes | 100K, 500K, 1M events |
-| Dask partition sizes | 4MB, 8MB, 16MB, 32MB |
+| Input dataset sizes | 100K, 500K, 1M events |
 | Trials per configuration | 7 |
 | Random seed | 42 |
+| Dask partition sizes | 4MB, 8MB, 16MB, 32MB |
+| Configurations per dataset | 5 |
 | Measurements per dataset | 35 |
 | Paired comparisons per dataset | 28 |
-| Test environment | Single machine |
+| Execution environment | Single machine |
 
 ---
 
-## Key Findings
+## Key findings
 
-The experiments produced several observations worth investigating.
+The following findings are based on the validated experiments documented in this repository.
 
-### 1. Pandas achieved the lowest mean execution time
+### 1. Pandas achieved the lowest mean pipeline execution time
 
-| Input events | Pandas | Best Dask configuration | Best Dask time |
+| Input events | Pandas mean | Best Dask configuration | Dask mean |
 |---:|---:|---:|---:|
-| 100,000 | **0.0460 s** | 32MB | 0.1016 s |
-| 500,000 | **0.1573 s** | 8MB | 0.2242 s |
-| 1,000,000 | **0.2874 s** | 16MB | 0.3577 s |
+| 100,000 | 0.0460 s | 32MB | 0.1016 s |
+| 500,000 | 0.1573 s | 8MB | 0.2242 s |
+| 1,000,000 | 0.2874 s | 16MB | 0.3577 s |
 
-Pandas achieved the lowest mean pipeline execution time across all three tested dataset sizes.
+Pandas recorded the lowest mean pipeline execution time at every tested dataset size.
 
-### 2. Dask partition size influenced relative performance
+### 2. Dask performance depended on partition size
 
-Median paired Dask-to-Pandas slowdown ratios:
+Median paired Dask/Pandas slowdown ratios:
 
-| Dataset | 4MB | 8MB | 16MB | 32MB |
-|---|---:|---:|---:|---:|
+| Input events | 4MB | 8MB | 16MB | 32MB |
+|---:|---:|---:|---:|---:|
 | 100K | 2.2035× | 2.1566× | 2.3004× | 2.2303× |
 | 500K | 1.9070× | 1.5047× | 1.4025× | 1.7802× |
 | 1M | 2.2598× | 1.5712× | **1.2656×** | 1.3451× |
 
-At one million input events, the 16MB Dask configuration achieved the lowest median paired slowdown: approximately **1.27×** the corresponding Pandas execution time.
+At one million input events, the 16MB Dask configuration had the lowest median paired slowdown, approximately 1.27 times the Pandas execution time.
 
-### 3. The best partition configuration depended on dataset size
+### 3. Results require workload-specific interpretation
 
-There was no single Dask partition size that performed best across every dataset.
+- Dask partition size influenced execution performance.
+- The best-performing Dask partition size varied with dataset size.
+- Some Dask configurations narrowed the relative performance gap as dataset size increased.
+- The measurements do not establish a universal performance ranking or a general crossover point.
 
-- 100K events: 32MB had the lowest mean Dask pipeline time.
-- 500K events: 8MB had the lowest mean Dask pipeline time.
-- 1M events: 16MB had the lowest mean Dask pipeline time.
-
-**Interpretation:** Partition configuration matters, and its effect depends on workload size. These observations apply to the tested environment and should not be generalized to all Dask workloads.
-
----
-
-## Visual Results
-
-The benchmark includes four visualizations generated from the consolidated experimental results.
-
-### Execution time scaling
-
-Mean pipeline execution time across dataset sizes and processing configurations.
-
-![Execution time scaling](experiments/plots/execution_time_scaling.png)
-
-### Throughput scaling
-
-Mean processing throughput, expressed in millions of events per second.
-
-![Throughput scaling](experiments/plots/throughput_scaling.png)
-
-### Memory scaling
-
-Mean sampled peak resident memory across dataset sizes and configurations.
-
-![Memory scaling](experiments/plots/memory_scaling.png)
-
-### Paired partition sensitivity
-
-Median paired Dask/Pandas slowdown ratios for each partition size. The reference value of 1.0 represents equal execution time.
-
-![Paired partition sensitivity](experiments/plots/paired_partition_sensitivity.png)
+**Scope:** These observations apply to the tested hardware, software environment, workload, and dataset sizes. They should not be generalized to all Pandas or Dask workloads.
 
 ---
 
 ## Architecture
 
-The benchmark follows a modular processing and measurement workflow.
+The benchmark follows a reproducible processing and measurement workflow.
 
 ```text
-                  Synthetic Event Generator
-                            |
-                            v
-                     Generated CSV Data
-                            |
-                  +---------+---------+
-                  |                   |
-                  v                   v
-             Pandas Engine       Dask Engine
-                  |                   |
-                  +---------+---------+
-                            |
-                            v
-                    Event Selection
-                            |
-                            v
-               Detector Region Aggregation
-                            |
-                            v
-                     Benchmark Runner
-                            |
-                  +---------+---------+
-                  |                   |
-                  v                   v
-             Measurements       Paired Comparisons
-                  |                   |
-                  +---------+---------+
-                            |
-                            v
-                      CSV Results
-                            |
-                            v
-                    Plot Generation
+              Synthetic Event Generator
+                         |
+                         v
+                  Generated CSV Data
+                         |
+                +--------+--------+
+                |                 |
+                v                 v
+           Pandas Engine      Dask Engine
+                |                 |
+                +--------+--------+
+                         |
+                         v
+                  Event Selection
+                         |
+                         v
+              Detector Region Aggregation
+                         |
+                         v
+                  Benchmark Runner
+                         |
+                +--------+--------+
+                |                 |
+                v                 v
+          Measurement Data   Paired Comparisons
+                |                 |
+                +--------+--------+
+                         |
+                         v
+                    CSV Results
+                         |
+                         v
+                  Plot Generation
 ```
 
-### Processing workload
+### Processing workflow
 
-Both engines execute equivalent logical operations:
+1. Generate synthetic scientific event datasets using a fixed random seed.
+2. Load the same input data through the Pandas and Dask processing engines.
+3. Apply equivalent event-selection and detector-region aggregation operations.
+4. Collect timing, throughput, and memory measurements.
+5. Compare Dask measurements with Pandas measurements from corresponding trial rounds.
+6. Generate summary statistics and performance visualizations.
 
-1. Read the generated CSV dataset.
-2. Validate required input columns.
-3. Retain events passing the quality selection.
-4. Exclude events with missing energy measurements.
-5. Group selected events by detector region.
-6. Calculate event count, mean energy, standard deviation of energy, mean pseudorapidity, and mean azimuthal angle.
+The Dask implementation uses `dask.dataframe.read_csv()`, partition-based processing, equivalent filtering, and grouped aggregation. Dask results are computed before the final aggregation is returned.
 
-The Pandas implementation uses `pandas.read_csv()`, Boolean filtering, and `groupby().agg()`.
+### Processing operations
 
-The Dask implementation uses `dask.dataframe.read_csv()`, partition-based processing, equivalent filtering, and grouped aggregation.
+Both engines apply the following equivalent operations:
+
+1. Validate the required input columns.
+2. Retain events where `quality_flag` is true.
+3. Exclude events with missing `energy_gev` measurements.
+4. Group the selected events by `detector_region`.
+5. Calculate the following aggregation metrics:
+   - Event count (`event_count`)
+   - Mean energy (`mean_energy_gev`)
+   - Standard deviation of energy (`std_energy_gev`)
+   - Mean pseudorapidity (`mean_eta`)
+   - Mean azimuthal angle (`mean_phi`)
+
 
 ---
 
-## Dataset Design
+## Dataset design
 
-Synthetic scientific event data is generated using NumPy's random number generator with a fixed seed.
+The benchmark uses reproducibly generated synthetic scientific event data.
+
+Each event contains the following fields:
 
 | Column | Description |
 |---|---|
@@ -186,7 +177,7 @@ Synthetic scientific event data is generated using NumPy's random number generat
 | `eta` | Pseudorapidity-like measurement |
 | `phi` | Azimuthal angle |
 | `quality_flag` | Event quality-selection flag |
-| `detector_region` | Detector region identifier (0–3) |
+| `detector_region` | Detector-region category |
 
 ### Dataset configurations
 
@@ -196,32 +187,34 @@ Synthetic scientific event data is generated using NumPy's random number generat
 | Medium | 500,000 |
 | Large | 1,000,000 |
 
-Datasets are generated in chunks to limit memory consumption. Controlled missing energy measurements and quality-selection failures introduce data-cleaning requirements into the workload.
+The same random seed (`42`) is used for reproducible dataset generation.
 
 ---
 
-## Methodology
+## Experimental methodology
 
 ### Experimental configuration
 
-| Parameter | Value |
+Each dataset is evaluated using one Pandas configuration and four Dask configurations.
+
+| Parameter | Configuration |
 |---|---|
-| Dataset sizes | 100K, 500K, 1M |
+| Input dataset sizes | 100K, 500K, 1M rows |
 | Trials per configuration | 7 |
 | Random seed | 42 |
-| Engines | Pandas, Dask |
+| Processing engines | Pandas and Dask |
 | Dask partition sizes | 4MB, 8MB, 16MB, 32MB |
 | Configurations per dataset | 5 |
 | Measurements per dataset | 35 |
 | Paired comparisons per dataset | 28 |
 
-The benchmark performs warm-up executions before measurement. Configuration order is shuffled using the specified seed, and measurement order is shuffled within each trial round.
+The benchmark performs warm-up executions before collecting measurements. Configuration order is shuffled using the specified random seed, and measurement order is shuffled within each trial round.
 
-### Paired comparison methodology
+### Paired comparisons
 
 Each Dask measurement is compared with the Pandas measurement from the same trial.
 
-The slowdown ratio is:
+The slowdown ratio is calculated as:
 
 \[
 \text{Slowdown Ratio} =
@@ -229,11 +222,11 @@ The slowdown ratio is:
 {\text{Pandas Pipeline Time}}
 \]
 
-- Ratio greater than 1: Dask took longer.
-- Ratio below 1: Dask was faster.
-- Ratio equal to 1: both took the same time.
+- A ratio greater than 1 indicates that Dask took longer than Pandas.
+- A ratio below 1 indicates that Dask was faster.
+- A ratio of 1 indicates equal execution time.
 
-Pairing measurements by trial helps account for variation between trial rounds.
+Paired comparisons help account for variation between trial rounds when comparing the two engines.
 
 ### Performance metrics
 
@@ -242,36 +235,69 @@ Pairing measurements by trial helps account for variation between trial rounds.
 | Pipeline execution time | Time spent executing the processing pipeline |
 | Process wall time | Total measured subprocess wall-clock duration |
 | Throughput | Processed events per second |
-| Sampled peak RSS | Approximate peak resident memory observed during monitoring |
-| Mean and median | Central tendency across trials |
+| Sampled peak RSS | Approximate peak resident memory observed during process monitoring |
+| Mean execution time | Arithmetic mean across trials |
+| Median execution time | Median across trials |
 | Standard deviation | Variation in pipeline execution time |
 | IQR | Interquartile range of pipeline execution time |
-| Paired slowdown ratio | Dask pipeline time divided by corresponding Pandas pipeline time |
+| Paired slowdown ratio | Dask execution time divided by corresponding Pandas execution time |
 
-**Measurement notes**
+**Measurement considerations**
 
 - Pipeline execution time is measured separately from subprocess wall time.
-- Process wall time includes interpreter startup, imports, and other subprocess overhead.
-- Peak RSS is sampled at approximately 5ms intervals. It is an approximation and may miss short-lived memory peaks.
+- Process wall time includes additional subprocess overhead, such as interpreter startup and imports.
+- Peak RSS is sampled at approximately 5 ms intervals. It is an approximation and may miss short-lived memory peaks.
+- Seven trials provide descriptive measurements but are insufficient to establish statistical significance.
 
 ---
 
-## Technology Stack
+## Visualizations
+
+The following plots are generated from the consolidated validated experiment results.
+
+### Execution time scaling
+
+Compares mean pipeline execution time across dataset sizes and processing configurations.
+
+![Execution time scaling](experiments/plots/execution_time_scaling.png)
+
+### Throughput scaling
+
+Compares mean processing throughput in millions of events per second.
+
+![Throughput scaling](experiments/plots/throughput_scaling.png)
+
+### Memory scaling
+
+Compares mean sampled peak resident memory across dataset sizes and configurations.
+
+![Memory scaling](experiments/plots/memory_scaling.png)
+
+### Paired partition sensitivity
+
+Compares median paired Dask/Pandas slowdown ratios for the four Dask partition sizes.
+
+![Paired partition sensitivity](experiments/plots/paired_partition_sensitivity.png)
+
+---
+
+## Technology stack
 
 | Component | Technology |
 |---|---|
 | Programming language | Python |
 | Data processing | Pandas |
-| Parallel data processing | Dask DataFrame |
+| Parallel data-processing framework | Dask DataFrame |
 | Numerical operations | NumPy |
 | Memory monitoring | psutil |
-| Visualization | Matplotlib |
+| Data visualization | Matplotlib |
 | Testing | pytest |
-| Experiment outputs | CSV |
+| Experiment output | CSV |
+| Version control | Git and GitHub |
 
 ---
 
-## Repository Structure
+## Repository structure
 
 ```text
 distributed-data-processing-benchmark/
@@ -314,13 +340,7 @@ distributed-data-processing-benchmark/
 
 ---
 
-## Reproduce the Experiments
-
-### Prerequisites
-
-- Python 3.11 or later
-- pip
-- Linux, macOS, or WSL environment recommended
+## Installation
 
 ### 1. Clone the repository
 
@@ -334,7 +354,6 @@ cd distributed-data-processing-benchmark
 
 ```bash
 python -m venv .venv
-
 source .venv/bin/activate
 ```
 
@@ -348,7 +367,13 @@ python -m pip install -r requirements.txt
 python -m pip install -e .
 ```
 
-### 4. Generate synthetic datasets
+**Requirement:** Python 3.11 or later.
+
+---
+
+## Reproducing the experiments
+
+### 1. Generate synthetic datasets
 
 Generate the three datasets using the same random seed.
 
@@ -379,9 +404,7 @@ python -m benchmark.data_generator \
   --output data/generated/events_1000000.csv
 ```
 
-### 5. Execute the benchmark
-
-For each dataset, run the benchmark with seven trials and four Dask partition sizes.
+### 2. Execute the benchmark
 
 **100K events**
 
@@ -416,16 +439,16 @@ python -m benchmark.benchmark_runner \
   --partition-sizes 4MB 8MB 16MB 32MB
 ```
 
-The runner validates input row counts and experiment configuration before execution.
+The runner validates the input row count and experiment configuration before execution.
 
-It produces four result files per dataset:
+It generates four result files per dataset:
 
 - Trial-level benchmark measurements
 - Engine-level summary statistics
 - Trial-level paired comparisons
 - Paired comparison summary statistics
 
-### 6. Generate visualizations
+### 3. Generate visualizations
 
 The plotting script reads the consolidated CSV files from `experiments/results/`.
 
@@ -433,29 +456,23 @@ The plotting script reads the consolidated CSV files from `experiments/results/`
 python scripts/generate_plots.py
 ```
 
-The script generates four PNG visualizations in `experiments/plots/`.
+It generates the four PNG visualizations in `experiments/plots/`.
 
-**Note:** The consolidated CSVs included in this repository represent the documented experiments. When new experiments are performed, regenerate the consolidated tables from the corresponding per-dataset outputs before regenerating the plots.
+**Note:** The consolidated CSVs included in this repository represent the validated experiments documented above. If new experiments are performed, regenerate the consolidated tables from the corresponding per-dataset outputs before regenerating the plots.
 
 ---
 
-## Testing
+## Running tests
 
-Run the complete test suite:
+Run the test suite:
 
 ```bash
 pytest -q
 ```
 
-The tests cover processing functionality and benchmark-runner validation, including:
+The test suite covers processing functionality and benchmark-runner validation, including CSV row counting, paired-trial consistency, duplicate measurements, and invalid execution times.
 
-- CSV row counting
-- Paired-trial consistency
-- Duplicate measurements
-- Invalid execution times
-- Input validation
-
-Latest verified result:
+Latest verified test result:
 
 ```text
 26 passed
@@ -465,28 +482,22 @@ Latest verified result:
 
 ## Limitations
 
-Scientific benchmarking requires careful interpretation. The following limitations apply to this study:
-
-- Experiments were conducted on a single machine; multi-node cluster scaling was not evaluated.
+- Experiments were conducted on a single machine; this project does not evaluate multi-node cluster scaling.
 - Only synthetic CSV-based event datasets were tested.
 - Seven trials per configuration provide descriptive measurements but are insufficient to establish statistical significance.
 - Sampled peak RSS is approximate and may miss transient memory spikes.
 - Process wall time includes subprocess startup and import overhead.
 - Results depend on hardware, operating system, Python version, library versions, and workload characteristics.
-- The benchmark does not compare alternative storage formats or distributed execution across a cluster.
+- The benchmark does not compare distributed execution across a cluster or evaluate alternative storage formats.
 
-The results should therefore be interpreted as observations from the tested environment, not as a universal ranking of Pandas and Dask.
-
----
-
-## Future Work
+## Future improvements
 
 Potential extensions include:
 
-- Evaluating larger datasets to investigate scalability limits.
-- Benchmarking multi-process and distributed Dask execution.
-- Comparing CSV with Parquet and other columnar storage formats.
-- Adding additional scientific data-processing workloads.
+- Benchmarking larger datasets to investigate scalability limits.
+- Evaluating multi-process and distributed Dask execution.
+- Comparing CSV with Parquet and other columnar formats.
+- Adding more workload types and data-selection patterns.
 - Improving memory profiling with higher-resolution monitoring.
 - Increasing trial counts and applying statistical analysis.
 - Evaluating performance across different hardware configurations.
@@ -495,16 +506,16 @@ Potential extensions include:
 
 ## Author
 
-**Kavya Nair**  
-MCA Student  
-Maulana Azad National Institute of Technology (MANIT), Bhopal
+**Kavya Nair**
 
-[GitHub Profile](https://github.com/KavyaN506) · [Project Repository](https://github.com/KavyaN506/distributed-data-processing-benchmark)
+MCA Student, Maulana Azad National Institute of Technology (MANIT), Bhopal
+
+GitHub: [KavyaN506](https://github.com/KavyaN506)
 
 ---
 
-<p align="center">
-  <strong>Built to measure, investigate, and interpret — not just to benchmark.</strong>
-  <br/>
-  <em>A reproducible experimental study of scientific data-processing performance.</em>
-</p>
+<div align="center">
+
+*An experimental study of data-processing performance, emphasizing reproducibility, transparent methodology, measurement validation, and scientific interpretation.*
+
+</div>
