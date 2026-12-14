@@ -8,6 +8,20 @@ version = "1.0.0"
 description = "A reproducible benchmark comparing Pandas and Dask for scientific event processing"
 requires-python = ">=3.11"
 
+dependencies = [
+    "dask==2026.11.0",
+    "matplotlib==3.11.2",
+    "numpy==2.5.5",
+    "pandas==3.1.2",
+    "psutil==7.2.2",
+    "pyarrow==26.0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+]
+
 [tool.setuptools]
 package-dir = {"" = "src"}
 

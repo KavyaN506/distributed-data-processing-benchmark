@@ -244,3 +244,87 @@ def test_write_outputs_rolls_back_if_second_replacement_fails(
 
     assert engine_path.read_bytes() == original_engine
     assert comparison_path.read_bytes() == original_comparison
+
+
+@pytest.mark.parametrize(
+    ("column", "invalid_value", "error_message"),
+    [
+        ("mean_slowdown_ratio", 0, "slowdown ratios must be positive"),
+        ("mean_slowdown_ratio", -1, "slowdown ratios must be positive"),
+        ("median_slowdown_ratio", 0, "slowdown ratios must be positive"),
+        ("median_slowdown_ratio", -1, "slowdown ratios must be positive"),
+    ],
+)
+def test_consolidation_rejects_invalid_paired_ratios(
+    tmp_path, column, invalid_value, error_message
+):
+    create_source_files(tmp_path)
+
+    path = (
+        tmp_path
+        / "validated_paired_100000_7trials_seed42_comparison_summary.csv"
+    )
+
+    df = pd.read_csv(path, keep_default_na=False)
+    df.loc[0, column] = invalid_value
+    df.to_csv(path, index=False)
+
+    with pytest.raises(ValueError, match=error_message):
+        consolidate_results(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("column", "invalid_value", "error_message"),
+    [
+        ("mean_pipeline_time", 0, "mean_pipeline_time"),
+        ("mean_pipeline_time", -0.1, "mean_pipeline_time"),
+        ("mean_process_wall_time", 0, "mean_process_wall_time"),
+        ("mean_peak_rss_mb", -1, "mean_peak_rss_mb"),
+        ("mean_processed_events", 0, "mean_processed_events"),
+        ("mean_processed_events", 100001, "processed events cannot exceed"),
+        ("mean_throughput_events_per_second", 0,
+         "mean_throughput_events_per_second"),
+        ("std_pipeline_time", -0.01, "std_pipeline_time"),
+        ("iqr_pipeline_time", -0.01, "iqr_pipeline_time"),
+    ],
+)
+def test_consolidation_rejects_invalid_engine_metrics(
+    tmp_path, column, invalid_value, error_message
+):
+    create_source_files(tmp_path)
+
+    path = (
+        tmp_path
+        / "validated_paired_100000_7trials_seed42_summary.csv"
+    )
+
+    df = pd.read_csv(path, keep_default_na=False)
+    df.loc[0, column] = invalid_value
+    df.to_csv(path, index=False)
+
+    with pytest.raises(ValueError, match=error_message):
+        consolidate_results(tmp_path)
+
+
+def test_consolidation_allows_negative_time_differences(tmp_path):
+    create_source_files(tmp_path)
+
+    path = (
+        tmp_path
+        / "validated_paired_100000_7trials_seed42_comparison_summary.csv"
+    )
+
+    df = pd.read_csv(path, keep_default_na=False)
+    df.loc[0, "mean_time_difference_seconds"] = -0.05
+    df.loc[0, "median_time_difference_seconds"] = -0.04
+    df.to_csv(path, index=False)
+
+    _, comparison = consolidate_results(tmp_path)
+
+    result = comparison[
+        (comparison["dataset_rows"] == 100000)
+        & (comparison["partition_size"] == "4MB")
+    ]
+
+    assert result.iloc[0]["mean_time_difference_seconds"] == -0.05
+    assert result.iloc[0]["median_time_difference_seconds"] == -0.04

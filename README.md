@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/Pandas-Data%20Processing-150458?logo=pandas&logoColor=white" alt="Pandas">
   <img src="https://img.shields.io/badge/Dask-Parallel%20Computing-FDA061?logo=dask&logoColor=white" alt="Dask">
-  <img src="https://img.shields.io/badge/Tests-26%20passed-success" alt="26 tests passed">
+  <img src="https://img.shields.io/badge/Tests-49%20passed-success" alt="49 tests passed">
   <img src="https://img.shields.io/badge/Trials-7%20per%20configuration-blue" alt="7 trials">
 </p>
 
@@ -501,7 +501,7 @@ The test suite covers data processing, benchmark execution, CSV validation, pair
 Latest verified test result:
 
 ```text
-35 passed
+49 passed
 ```
 
 ---

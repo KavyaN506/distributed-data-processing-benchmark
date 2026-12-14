@@ -1,8 +1,8 @@
 """Consolidate validated per-dataset benchmark summary CSV files."""
-import shutil
-import tempfile
 import argparse
 import os
+import shutil
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -46,7 +46,7 @@ COMPARISON_OUTPUT = "consolidated_paired_comparison.csv"
 
 
 def validate_numeric_columns(df, columns, filename):
-    """Reject missing, non-numeric, or non-finite numerical values."""
+    """Convert numeric columns and reject missing or non-finite values."""
 
     for column in columns:
         values = pd.to_numeric(df[column], errors="coerce")
@@ -60,6 +60,8 @@ def validate_numeric_columns(df, columns, filename):
             raise ValueError(
                 f"{filename}: non-finite values in '{column}'."
             )
+
+        df[column] = values
 
 
 def load_engine_summary(path, dataset_rows):
@@ -93,11 +95,6 @@ def load_engine_summary(path, dataset_rows):
     if df.duplicated(["engine", "partition_size"]).any():
         raise ValueError(f"{path.name}: duplicate engine configurations.")
 
-    if not (df["trials"] == EXPECTED_TRIALS).all():
-        raise ValueError(
-            f"{path.name}: expected {EXPECTED_TRIALS} trials."
-        )
-
     numeric_columns = [
         "trials",
         "mean_pipeline_time",
@@ -113,11 +110,42 @@ def load_engine_summary(path, dataset_rows):
 
     validate_numeric_columns(df, numeric_columns, path.name)
 
-    if (df["mean_pipeline_time"] <= 0).any():
-        raise ValueError(f"{path.name}: pipeline times must be positive.")
+    if not (df["trials"] == EXPECTED_TRIALS).all():
+        raise ValueError(
+            f"{path.name}: expected {EXPECTED_TRIALS} trials."
+        )
 
-    if (df["mean_peak_rss_mb"] <= 0).any():
-        raise ValueError(f"{path.name}: RSS values must be positive.")
+    positive_columns = [
+        "mean_pipeline_time",
+        "median_pipeline_time",
+        "mean_process_wall_time",
+        "mean_peak_rss_mb",
+        "median_peak_rss_mb",
+        "mean_processed_events",
+        "mean_throughput_events_per_second",
+    ]
+
+    for column in positive_columns:
+        if (df[column] <= 0).any():
+            raise ValueError(
+                f"{path.name}: '{column}' values must be positive."
+            )
+
+    non_negative_columns = [
+        "std_pipeline_time",
+        "iqr_pipeline_time",
+    ]
+
+    for column in non_negative_columns:
+        if (df[column] < 0).any():
+            raise ValueError(
+                f"{path.name}: '{column}' values cannot be negative."
+            )
+
+    if (df["mean_processed_events"] > dataset_rows).any():
+        raise ValueError(
+            f"{path.name}: processed events cannot exceed dataset rows."
+        )
 
     df = df[ENGINE_COLUMNS].copy()
     df.insert(0, "dataset_rows", dataset_rows)
@@ -150,11 +178,6 @@ def load_comparison_summary(path, dataset_rows):
     if df["partition_size"].duplicated().any():
         raise ValueError(f"{path.name}: duplicate partition configurations.")
 
-    if not (df["paired_trials"] == EXPECTED_TRIALS).all():
-        raise ValueError(
-            f"{path.name}: expected {EXPECTED_TRIALS} paired trials."
-        )
-
     numeric_columns = [
         "paired_trials",
         "mean_time_difference_seconds",
@@ -165,11 +188,16 @@ def load_comparison_summary(path, dataset_rows):
 
     validate_numeric_columns(df, numeric_columns, path.name)
 
-    if (df["mean_slowdown_ratio"] <= 0).any():
-        raise ValueError(f"{path.name}: slowdown ratios must be positive.")
+    if not (df["paired_trials"] == EXPECTED_TRIALS).all():
+        raise ValueError(
+            f"{path.name}: expected {EXPECTED_TRIALS} paired trials."
+        )
 
-    if (df["median_slowdown_ratio"] <= 0).any():
-        raise ValueError(f"{path.name}: slowdown ratios must be positive.")
+    for column in ("mean_slowdown_ratio", "median_slowdown_ratio"):
+        if (df[column] <= 0).any():
+            raise ValueError(
+                f"{path.name}: slowdown ratios must be positive."
+            )
 
     df = df[COMPARISON_COLUMNS].copy()
     df.insert(0, "dataset_rows", dataset_rows)
@@ -215,7 +243,6 @@ def consolidate_results(results_dir):
     ).reset_index(drop=True)
 
     return engine, comparison
-
 
 
 def write_outputs(results_dir, engine, comparison, overwrite=False):
@@ -310,7 +337,6 @@ def write_outputs(results_dir, engine, comparison, overwrite=False):
         if not rollback_failed:
             for backup_path in backups.values():
                 backup_path.unlink(missing_ok=True)
-
 
 
 def main():
