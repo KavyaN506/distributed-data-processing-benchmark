@@ -448,34 +448,60 @@ It generates four result files per dataset:
 - Trial-level paired comparisons
 - Paired comparison summary statistics
 
-### 3. Generate visualizations
+### 3. Consolidate benchmark results
 
-The plotting script reads the consolidated CSV files from `experiments/results/`.
+After executing all three benchmark configurations, combine the per-dataset summary CSV files into two consolidated tables.
+
+```bash
+python scripts/consolidate_results.py
+```
+
+The script validates the expected input files, engine configurations, partition sizes, and trial counts before consolidation.
+
+It generates:
+
+- `experiments/results/consolidated_engine_summary.csv` — 15 rows covering five engine configurations across three dataset sizes.
+- `experiments/results/consolidated_paired_comparison.csv` — 12 rows covering four Dask partition configurations across three dataset sizes.
+
+The script does not overwrite existing consolidated files by default. To explicitly regenerate them:
+
+```bash
+python scripts/consolidate_results.py --overwrite
+```
+
+### 4. Generate visualizations
+
+After consolidating the results, generate the benchmark visualizations:
 
 ```bash
 python scripts/generate_plots.py
 ```
 
-It generates the four PNG visualizations in `experiments/plots/`.
+The plotting script reads the consolidated CSV files from `experiments/results/` and generates four PNG visualizations in `experiments/plots/`:
 
-**Note:** The consolidated CSVs included in this repository represent the validated experiments documented above. If new experiments are performed, regenerate the consolidated tables from the corresponding per-dataset outputs before regenerating the plots.
+- Execution time scaling
+- Throughput scaling
+- Memory scaling
+- Paired partition sensitivity
+
+**Reproducibility note:** The consolidated CSV files included in this repository represent the validated experiments documented above. When running new experiments, regenerate the consolidated tables from the corresponding per-dataset outputs before regenerating the plots.
 
 ---
 
 ## Running tests
 
-Run the test suite:
+Run the complete test suite:
 
 ```bash
-pytest -q
+python -m pytest -q
 ```
 
-The test suite covers processing functionality and benchmark-runner validation, including CSV row counting, paired-trial consistency, duplicate measurements, and invalid execution times.
+The test suite covers data processing, benchmark execution, CSV validation, paired-trial consistency, result consolidation, overwrite protection, and rollback after simulated output replacement failures.
 
 Latest verified test result:
 
 ```text
-26 passed
+35 passed
 ```
 
 ---
